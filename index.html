@@ -14945,30 +14945,16 @@ var VOICES={
   carmen:{pitch:195,type:"sine",rate:3.7,seed:73},
   narrator:{pitch:165,type:"sine",rate:4.4,seed:5}
 };
-var TALK={active:false,lines:[],i:0,charI:0,timer:null,done:null,choices:null,
+var TALK={active:false,lines:[],i:0,done:null,choices:null,
   camPos:null,camLook:null,speakerParts:null,prevMode:"playing",skippable:true,
   onSkip:null,typing:false,fullText:"",who:"",bubbleMode:"voice",
   bubbleParts:null,lastParts:null,chefVisible:false,blinkSeed:0};
-function talkEls(){return {ui:$("talkUI"),bubble:$("talkBubble"),bar:$("talkBar"),
+var _talkEls=null;
+function talkEls(){return _talkEls||(_talkEls={ui:$("talkUI"),bubble:$("talkBubble"),bar:$("talkBar"),
   name:$("talkName"),text:$("talkText"),
-  choices:$("talkChoices"),hint:$("talkHint"),skip:$("talkSkip")};}
+  choices:$("talkChoices"),hint:$("talkHint"),skip:$("talkSkip")});}
 function stripHtml(h){var d=document.createElement("div");d.innerHTML=h||"";
   return (d.textContent||"").replace(/\s+/g," ").trim();}
-function syllableChunks(text){
-  /* chunk by vowel clusters: each chunk ~ one spoken syllable */
-  var chunks=[],cur="",vowels="aeiouáéíóúAEIOUÁÉÍÓÚyY";
-  for(var i=0;i<text.length;i++){
-    var ch=text[i];cur+=ch;
-    var isV=vowels.indexOf(ch)>=0;
-    var next=text[i+1]||"";
-    if(isV&&vowels.indexOf(next)<0&&cur.replace(/\s/g,"").length>=2){
-      chunks.push(cur);cur="";
-    }else if(/[.,;:!?…—-]/.test(ch)&&cur.length>1){chunks.push(cur);cur="";}
-    else if(cur.length>=7){chunks.push(cur);cur="";}
-  }
-  if(cur)chunks.push(cur);
-  return chunks.length?chunks:[text];
-}
 function linePitchFactor(text,frac){
   var end=text.trim().slice(-1);
   var f=1;
@@ -15106,35 +15092,41 @@ function layoutTalkBubble(){
   if(!TALK.active)return;
   var els=talkEls(),b=els.bubble;
   var W=window.innerWidth,H=window.innerHeight;
-  var barH=els.bar?els.bar.offsetHeight:40;
-  var bottomReserve=barH+H*0.062+26;
-  if(TALK.bubbleMode!=="head"||!TALK.bubbleParts){
-    b.classList.add("voice");
-    b.style.left="50%";b.style.top="auto";
-    b.style.bottom=bottomReserve+"px";
-    return;
+  /* measured once per line/choices/screen size, not every frame */
+  var head=TALK.bubbleMode==="head"&&!!TALK.bubbleParts;
+  if(head){
+    var parts=TALK.bubbleParts,scale=parts.g.scale.y||1;
+    talkV.set(parts.g.position.x,parts.g.position.y+2.08*scale,parts.g.position.z)
+      .project(camera);
+    if(talkV.z>1||talkV.z<-1)head=false; /* behind the camera: fall back low, never lost */
   }
-  var parts=TALK.bubbleParts,scale=parts.g.scale.y||1;
-  talkV.set(parts.g.position.x,parts.g.position.y+2.08*scale,parts.g.position.z)
-    .project(camera);
-  if(talkV.z>1||talkV.z<-1){ /* behind the camera: fall back low, never lost */
-    b.classList.add("voice");
-    b.style.left="50%";b.style.top="auto";b.style.bottom=bottomReserve+"px";
-    return;
+  var key=TALK.i+"|"+W+"|"+H+"|"+head+"|"+els.choices.childElementCount+"|"+TALK.fullText;
+  if(TALK.sizeKey!==key||performance.now()>TALK.sizeUntil){
+    TALK.sizeKey=key;TALK.sizeUntil=performance.now()+500; /* late fonts */
+    b.classList.toggle("voice",!head);
+    TALK.barH=els.bar?els.bar.offsetHeight:40;
+    TALK.bw=b.offsetWidth||300;TALK.bh=b.offsetHeight||84;
   }
-  b.classList.remove("voice");
+  var bottomReserve=TALK.barH+H*0.062+26;
+  if(!head){talkPlace(b,"50%","auto",bottomReserve+"px",null);return;}
   var px=(talkV.x*0.5+0.5)*W,py=(-talkV.y*0.5+0.5)*H;
-  var bw=b.offsetWidth||300,bh=b.offsetHeight||84;
+  var bw=TALK.bw,bh=TALK.bh;
   var minTop=H*0.055+10; /* below the letterbox bar */
   var maxBottom=Math.max(minTop+bh,H-bottomReserve);
   var left=clamp(px,bw/2+10,Math.max(bw/2+10,W-bw/2-10));
   var bottomY=clamp(py-16,minTop+bh,maxBottom); /* bubble bottom edge, tail below */
-  b.style.left=left+"px";b.style.top=bottomY+"px";b.style.bottom="auto";
-  b.style.setProperty("--tailX",clamp(px-left+bw/2,26,Math.max(26,bw-26))+"px");
+  talkPlace(b,left.toFixed(1)+"px",bottomY.toFixed(1)+"px","auto",
+    clamp(px-left+bw/2,26,Math.max(26,bw-26)).toFixed(1)+"px");
+}
+function talkPlace(b,left,top,bottom,tail){
+  var k=left+top+bottom+tail;
+  if(TALK.placed===k)return;
+  TALK.placed=k;
+  b.style.left=left;b.style.top=top;b.style.bottom=bottom;
+  if(tail)b.style.setProperty("--tailX",tail);
 }
 function talkLine(i){
   var els=talkEls();
-  if(TALK.timer){clearTimeout(TALK.timer);TALK.timer=null;}
   if(i>=TALK.lines.length){talkChoicesOrEnd();return;}
   TALK.i=i;
   var line=TALK.lines[i];
@@ -15146,40 +15138,48 @@ function talkLine(i){
   els.hint.textContent=OPT.lang==="es"?"Toca o pulsa E para seguir ▸":"Tap or press E to continue ▸";
   var text=typeof line.text==="object"?(line.text[OPT.lang]||line.text.en):line.text;
   TALK.fullText=text||"";
-  var chunks=syllableChunks(TALK.fullText);
-  var voice=VOICES[line.who]||VOICES.narrator;
-  var shown="",ci=0;
-  TALK.typing=true;
+  TALK.voice=VOICES[line.who]||VOICES.narrator;
+  TALK.typing=true;TALK.t0=performance.now();TALK.shown=-1;TALK.nextBlip=0;TALK.blips=0;
+  TALK.sizeKey="";
+  /* the whole line is laid out at once and only revealed: the bubble has its
+     final size from the first frame, so it never re-wraps while typing */
   els.text.textContent="";
-  function step(){
-    if(!TALK.active)return;
-    if(ci>=chunks.length){TALK.typing=false;els.text.textContent=TALK.fullText;return;}
-    var chunk=chunks[ci];shown+=chunk;ci++;
-    els.text.textContent=shown;
-    var frac=ci/chunks.length;
-    var jitter=1+(((voice.seed*31+ci*17)%7)-3)*0.01; /* deterministic ±3% */
-    if(/[aeiouáéíóú]/i.test(chunk)&&OPT.voice!==false)
-      AudioSys.blip(voice.pitch*linePitchFactor(TALK.fullText,frac)*jitter,voice.type);
-    if(TALK.speakerParts&&!reducedMotion){
-      TALK.speakerParts.g.position.y=Math.abs(Math.sin(ci*2.4))*0.02;
-      if(TALK.speakerParts.head)TALK.speakerParts.head.rotation.x=Math.sin(ci*2.4)*0.05;
+  els.text.appendChild(TALK.seen=document.createTextNode(""));
+  els.text.appendChild(TALK.rest=document.createElement("span"));
+  TALK.rest.style.opacity="0";
+  talkType(TALK.t0);
+}
+/* Reveal by the clock, not by timers: same speed on a slow phone. */
+var TALK_CPS=75,TALK_BLIP_MS=85;
+function talkType(now){
+  if(!TALK.typing)return;
+  var full=TALK.fullText,ms=now-TALK.t0;
+  var n=Math.min(full.length,2+Math.floor(ms*TALK_CPS/1000));
+  if(n!==TALK.shown){
+    TALK.shown=n;TALK.seen.data=full.slice(0,n);TALK.rest.textContent=full.slice(n);
+    if(ms>=TALK.nextBlip&&n<full.length){
+      TALK.nextBlip=ms+TALK_BLIP_MS;
+      var ci=++TALK.blips,voice=TALK.voice;
+      var jitter=1+(((voice.seed*31+ci*17)%7)-3)*0.01; /* deterministic ±3% */
+      if(OPT.voice!==false)
+        AudioSys.blip(voice.pitch*linePitchFactor(full,n/full.length)*jitter,voice.type);
+      if(TALK.speakerParts&&!reducedMotion){
+        TALK.speakerParts.g.position.y=Math.abs(Math.sin(ci*2.4))*0.02;
+        if(TALK.speakerParts.head)TALK.speakerParts.head.rotation.x=Math.sin(ci*2.4)*0.05;
+      }
     }
-    var delay=1000/voice.rate;
-    if(/[.,;:]/.test(chunk))delay+=120;
-    if(/[.!?]/.test(chunk))delay+=200;
-    if(/…/.test(chunk))delay+=330;
-    TALK.timer=setTimeout(step,delay);
   }
-  step();
+  if(n>=full.length)talkTypeEnd();
+}
+function talkTypeEnd(){
+  TALK.typing=false;
+  if(TALK.seen){TALK.seen.data=TALK.fullText;TALK.rest.textContent="";}
+  if(TALK.speakerParts)TALK.speakerParts.g.position.y=0;
 }
 function talkAdvance(){
   if(!TALK.active)return;
-  var els=talkEls();
   if(TALK.typing){
-    if(TALK.timer){clearTimeout(TALK.timer);TALK.timer=null;}
-    TALK.typing=false;
-    els.text.textContent=TALK.fullText;
-    if(TALK.speakerParts)TALK.speakerParts.g.position.y=0;
+    talkTypeEnd();
     return;
   }
   if(TALK.i<TALK.lines.length-1||TALK.lines.length===0)talkLine(TALK.i+1);
@@ -15206,7 +15206,6 @@ function talkChoicesOrEnd(){
 }
 function endDialogue(skipped){
   var els=talkEls();
-  if(TALK.timer){clearTimeout(TALK.timer);TALK.timer=null;}
   TALK.active=false;TALK.typing=false;
   els.ui.classList.add("hidden");
   document.body.classList.remove("talking");
@@ -15271,6 +15270,7 @@ function updateTalk(dt,elapsed){
       if(p.mustache){p.mustache.position.y=-0.1;p.mustache.scale.y=0.42;}
     }
   }
+  talkType(performance.now());
   layoutTalkBubble();
 }
 function updateAmbientScenes(dt,elapsed){
@@ -18344,6 +18344,209 @@ function sleepToNextDay(){
           :"Day "+G.day+" — the kitchen is yours again. OPEN when ready.","good",5200);
 }
 
+/* ---------------- static scenery batching ----------------
+   The world is ~3,900 separate meshes: one draw call each, every frame.
+   Meshes that look alike and stand close together are drawn as one.
+   Nothing has to be declared static: the first time any code reads a
+   batched mesh's (or batched group's) transform, visibility, material,
+   parent, children or userData, it takes itself out of the batch and is
+   ordinary again. Plain colours are baked into the vertices, so different
+   colours share a batch. If such a material is recoloured later through a
+   stored reference (wall paint, the card reader's light), batchRecoloured
+   notices, puts its meshes back and keeps it out from then on. */
+var BATCH_CELL=32,BATCH_TRAPS=["position","rotation","quaternion","scale",
+  "visible","material","geometry","parent","children","castShadow","userData"];
+var _batchMats={},_batchAgain=[],_sceneryBatched=false,_batchSweepDue=false;
+function batchable(m){
+  var mat=m.material,ge=m.geometry;
+  return m.isMesh&&!m.isSkinnedMesh&&!m.isInstancedMesh&&!m._merged&&!m.children.length&&
+    m.visible&&mat&&!Array.isArray(mat)&&!mat.transparent&&mat.visible&&!m.renderOrder&&
+    m.matrixAutoUpdate&&!m.customDepthMaterial&&
+    ge.attributes.position&&ge.attributes.normal&&!ge.attributes.color&&
+    ge.drawRange.count===Infinity&&!Object.keys(ge.morphAttributes).length;
+}
+/* everything that decides how an untextured material looks, except what the
+   vertices carry: colour, roughness, metalness and reflection strength */
+function batchLook(mat){
+  if(!mat.isMeshStandardMaterial||mat.isMeshPhysicalMaterial||mat.userData.live||
+     mat.vertexColors||mat.map||mat.bumpMap||mat.normalMap||mat.roughnessMap||
+     mat.metalnessMap||mat.emissiveMap||mat.aoMap||mat.alphaMap||mat.envMap||
+     mat.lightMap||mat.displacementMap)return "";
+  return [mat.emissive.getHex(),mat.emissiveIntensity,mat.side,mat.flatShading,mat.fog,mat.depthWrite,
+    mat.depthTest,mat.toneMapped,mat.wireframe,mat.opacity,mat.alphaTest].join("_");
+}
+/* flat: whole groups that hold only batchable meshes join their ancestor's
+   batch. Without it each group keeps its own (for things that move). */
+function batchScenery(root,flat,skip){
+  if(skip&&skip.indexOf(root)>=0)return;
+  function wholly(g){
+    return flat&&g.type==="Group"&&g.visible&&g.matrixAutoUpdate&&g.children.length>0&&
+      !(skip&&skip.indexOf(g)>=0)&&
+      g.children.every(function(c){return batchable(c)||wholly(c);});
+  }
+  var sets={},gone=new Set(),down=[];
+  function take(m,mx,inGroup){
+    m.updateMatrix();
+    var full=new THREE.Matrix4().multiplyMatrices(mx,m.matrix);
+    var look=batchLook(m.material);
+    var key=(look||m.material.uuid)+"|"+(m.castShadow?1:0)+(m.receiveShadow?1:0)+
+      (full.determinant()<0?"m":"")+"|"+
+      Math.round(full.elements[12]/BATCH_CELL)+"|"+Math.round(full.elements[14]/BATCH_CELL);
+    var set=sets[key]=sets[key]||{look:look,list:[],must:false};
+    set.list.push({m:m,mx:full});if(inGroup)set.must=true;
+  }
+  function takeGroup(g,mx){
+    g.updateMatrix();var full=new THREE.Matrix4().multiplyMatrices(mx,g.matrix);
+    g.children.forEach(function(c){if(c.isMesh)take(c,full,true);else takeGroup(c,full);});
+  }
+  var one=new THREE.Matrix4();
+  root.children.forEach(function(c){
+    if(batchable(c))take(c,one,false);
+    else if(wholly(c)){takeGroup(c,one);gone.add(c);}
+    else if(c.children.length)down.push(c);
+  });
+  Object.keys(sets).forEach(function(k){
+    var set=sets[k];
+    if(set.list.length<2&&!set.must)return;
+    batchMerge(root,set.list,set.look);
+    set.list.forEach(function(e){if(e.m.parent===root)gone.add(e.m);});
+  });
+  if(gone.size){
+    var keep=root.children.filter(function(c){return !gone.has(c);});
+    root.children.length=0;keep.forEach(function(c){root.children.push(c);});
+    gone.forEach(function(c){batchTrap(c,false);});
+  }
+  down.forEach(function(c){batchScenery(c,flat,skip);});
+}
+function batchShader(sh){
+  sh.vertexShader=sh.vertexShader
+    .replace("#include <common>","#include <common>\nattribute vec3 finish;varying vec3 vFinish;")
+    .replace("#include <begin_vertex>","#include <begin_vertex>\nvFinish=finish;");
+  sh.fragmentShader=sh.fragmentShader
+    .replace("#include <common>","#include <common>\nvarying vec3 vFinish;")
+    .replace("#include <roughnessmap_fragment>","float roughnessFactor=vFinish.x;")
+    .replace("#include <metalnessmap_fragment>","float metalnessFactor=vFinish.y;")
+    .replace("#include <lights_fragment_maps>","#include <lights_fragment_maps>\n"+
+      "#ifdef RE_IndirectDiffuse\niblIrradiance*=vFinish.z;\n#endif\n"+
+      "#ifdef RE_IndirectSpecular\nradiance*=vFinish.z;\n#endif");
+}
+function batchMerge(root,list,look){
+  var nv=0,ni=0;
+  list.forEach(function(e){var ge=e.m.geometry,n=ge.attributes.position.count;
+    nv+=n;ni+=ge.index?ge.index.count:n;});
+  var P=new Float32Array(nv*3),N=new Float32Array(nv*3),UV=new Float32Array(nv*2),
+      C=look?new Float32Array(nv*3):null,F=look?new Float32Array(nv*3):null,I=nv>65535?new Uint32Array(ni):new Uint16Array(ni);
+  var geo=new THREE.BufferGeometry(),v=new THREE.Vector3(),
+      nm=new THREE.Matrix3(),vo=0,io=0;
+  list.forEach(function(e){
+    var m=e.m,a=m.geometry.attributes,ix=m.geometry.index,n=a.position.count,i;
+    var flip=e.mx.determinant()<0;
+    nm.getNormalMatrix(e.mx);
+    for(i=0;i<n;i++){
+      v.fromBufferAttribute(a.position,i).applyMatrix4(e.mx).toArray(P,(vo+i)*3);
+      v.fromBufferAttribute(a.normal,i).applyMatrix3(nm).normalize().toArray(N,(vo+i)*3);
+      if(a.uv){UV[(vo+i)*2]=a.uv.getX(i);UV[(vo+i)*2+1]=a.uv.getY(i);}
+      if(C){m.material.color.toArray(C,(vo+i)*3);
+        F[(vo+i)*3]=m.material.roughness;F[(vo+i)*3+1]=m.material.metalness;
+        F[(vo+i)*3+2]=m.material.envMapIntensity;}
+    }
+    var cnt=ix?ix.count:n;
+    for(i=0;i<cnt;i++){
+      var src=flip?i-i%3+(2-i%3):i; /* mirrored: keep the faces outward */
+      I[io+i]=vo+(ix?ix.getX(src):src);}
+    m._batch={geo:geo,start:io,count:cnt};
+    vo+=n;io+=cnt;
+  });
+  geo.setAttribute("position",new THREE.BufferAttribute(P,3));
+  geo.setAttribute("normal",new THREE.BufferAttribute(N,3));
+  geo.setAttribute("uv",new THREE.BufferAttribute(UV,2));
+  if(C){geo.setAttribute("color",new THREE.BufferAttribute(C,3));
+    geo.setAttribute("finish",new THREE.BufferAttribute(F,3));}
+  geo.setIndex(new THREE.BufferAttribute(I,1));
+  var mat=list[0].m.material;
+  if(look){
+    if(!_batchMats[look]){_batchMats[look]=mat.clone();
+      _batchMats[look].envMapIntensity=1;_batchMats[look].onBeforeCompile=batchShader;
+      _batchMats[look].color.setHex(0xffffff);_batchMats[look].vertexColors=true;}
+    mat=_batchMats[look];
+  }
+  var out=new THREE.Mesh(geo,mat);
+  out.castShadow=list[0].m.castShadow;out.receiveShadow=list[0].m.receiveShadow;
+  out.matrixAutoUpdate=false;out._merged=true;
+  out.frustumCulled=list[0].m.frustumCulled||!!root._maySkip;
+  root.add(out);
+  if(look)list.forEach(function(e){
+    var m=e.m.material,b=_baked.get(m);
+    if(!b){b={hex:m.color.getHex(),em:m.emissive.getHex(),ei:m.emissiveIntensity,
+      op:m.opacity,tr:m.transparent,vis:m.visible,map:m.map,uses:[]};_baked.set(m,b);}
+    b.uses.push({m:e.m,root:root});});
+}
+/* materials whose colour lives in a batch, as they were when it was made */
+var _baked=new Map();
+function batchRecoloured(){
+  _baked.forEach(function(b,m){
+    if(m.color.getHex()===b.hex&&m.emissive.getHex()===b.em&&m.emissiveIntensity===b.ei&&
+       m.opacity===b.op&&m.transparent===b.tr&&m.visible===b.vis&&m.map===b.map)return;
+    _baked.delete(m);m.userData.live=1;
+    b.uses.forEach(function(u){void u.m.visible;}); /* wakes it */
+  });
+}
+/* forget what belonged to rooms and people that are gone */
+function batchSweep(){
+  _baked.forEach(function(b,m){
+    b.uses=b.uses.filter(function(u){
+      for(var o=u.root;o;o=o.parent)if(o===scene)return true;
+      return false;});
+    if(!b.uses.length)_baked.delete(m);
+  });
+}
+/* o left the scene tree and is drawn by a batch; the first look at it, or
+   at anything inside it, brings all of it back. */
+function batchTrap(top){
+  var all=[],awake=false;
+  (function walk(o){all.push(o);o.children.forEach(walk);})(top);
+  var parent=top.parent;
+  var real=all.map(function(o){return BATCH_TRAPS.map(function(k){
+    return Object.getOwnPropertyDescriptor(o,k);});});
+  function wake(){
+    if(awake)return;awake=true;
+    all.forEach(function(o,n){BATCH_TRAPS.forEach(function(k,i){
+      if(real[n][i])Object.defineProperty(o,k,real[n][i]);else delete o[k];});});
+    all.forEach(function(o){
+      var b=o._batch;if(!b)return;delete o._batch;
+      b.geo.index.array.fill(0,b.start,b.start+b.count);b.geo.index.needsUpdate=true;});
+    parent.children.push(top);
+    if(all.length>3)_batchAgain.push(top); /* it moves: batch inside it */
+  }
+  all.forEach(function(o){BATCH_TRAPS.forEach(function(k){
+    Object.defineProperty(o,k,{configurable:true,enumerable:true,
+      get:function(){wake();return o[k];},
+      set:function(x){wake();o[k]=x;}});});});
+}
+function batchPerson(n){
+  var g=n&&n.parts&&n.parts.g;
+  if(g&&!g._batched){g._batched=_batchSweepDue=true;batchScenery(g,false);}
+}
+function batchFrame(){
+  if(!_sceneryBatched){
+    if(!(streetGroup&&truckGroup&&backyardGroup))return;
+    _sceneryBatched=true;
+    [streetGroup,truckGroup,backyardGroup].forEach(function(g){
+      batchScenery(g,true,[YARD.bagGroup,YARD.boxGroup]);});
+  }
+  batchRecoloured();
+  if(_batchAgain.length)_batchAgain.splice(0).forEach(function(g){batchScenery(g,false);});
+  builtGroups.forEach(function(g){
+    if(!g._batched){g._batched=true;_batchSweepDue=true;batchScenery(g,true);}});
+  if(_batchSweepDue){_batchSweepDue=false;batchSweep();}
+  /* passers-by may be skipped when off screen; story people never are */
+  pedestrians.forEach(function(n){var g=n.parts.g;if(g._batched)return;
+    g.traverse(function(o){o._maySkip=true;});batchPerson(n);});
+  customers.forEach(batchPerson);
+  ownerNpcs.forEach(batchPerson);batchPerson(monchoNpc);batchPerson(mariNpc);
+  if(skyGroup&&!skyGroup._batched){skyGroup._batched=true;batchScenery(skyGroup,true);}
+}
+
 /* ---------------- main loop ---------------- */
 var lastT=performance.now(),elapsed=0,lastShadow=0,frameEma=0.016;
 function frame(now){
@@ -18423,6 +18626,7 @@ window.__GA={G:G,BUILD:BUILD,burners:function(){return burners;},
   try{
     var dt=Math.min(0.05,(now-lastT)/1000);
     lastT=now;elapsed+=dt;
+    batchFrame();
     if(G.mode==="menu"){
       heldGroup.visible=false;
       layoutLobbySouls(elapsed);
@@ -21669,8 +21873,8 @@ function svBossSay(lines,doneLabel,onDone){
     typing=true;ci=0;render();
     clearInterval(svBossTimer);
     svBossTimer=setInterval(function(){
-      ci++;
-      if(ci%2===0)svSnd("blip"); /* sonido de habla, estilo escena de historia */
+      ci+=2;
+      if(ci%8===0)svSnd("blip"); /* sonido de habla, estilo escena de historia */
       if(ci>=lines[li].length){ci=lines[li].length;typing=false;clearInterval(svBossTimer);}
       render();
     },26);
@@ -21905,8 +22109,8 @@ function svDemoStepStart(){
   clearInterval(svDemoTypeTimer);
   svDemoTypeTimer=setInterval(function(){
     if(svFP.demo!==d){clearInterval(svDemoTypeTimer);return;}
-    d.typed++;
-    if(d.typed%2===0)svSnd("blip"); /* sonido de habla */
+    d.typed+=2;
+    if(d.typed%8===0)svSnd("blip"); /* sonido de habla */
     if(txt)txt.textContent=st.text.slice(0,d.typed);
     if(d.typed>=st.text.length)clearInterval(svDemoTypeTimer);
   },24);
