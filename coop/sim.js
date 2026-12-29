@@ -289,11 +289,13 @@
   /* ── the state on the wire ── */
   const KS = ['bun', 'patty', 'cheese', 'lettuce', 'tomato', 'fish', 'rice', 'shrimp', 'pepper', 'soup', 'plate', 'stack', 'dirty', 'ext', 'pot'];
   const r2 = (v) => Math.round(v * 100) / 100;
-  const pi = (it) => (it ? [KS.indexOf(it.k), it.s || 0, r2(it.q || 0), it.f || 0, it.n || 0, it.in ? it.in.map((k) => KS.indexOf(k)).join('.') : ''] : 0);
+  /* progress is rounded down and fire up: a friend's page must never show a thing as done before the host's kitchen says so */
+  const dn = (v) => Math.floor(v * 100 + 1e-6) / 100, up = (v) => Math.ceil(v * 100 - 1e-6) / 100;
+  const pi = (it) => (it ? [KS.indexOf(it.k), it.s || 0, dn(it.q || 0), it.f || 0, it.n || 0, it.in ? it.in.map((k) => KS.indexOf(k)).join('.') : ''] : 0);
   const ui = (a) => { if (!a) return null; const it = { k: KS[a[0]], s: a[1], q: a[2], f: a[3], n: a[4] }; if ('platepot'.includes(it.k)) it.in = a[5] ? a[5].split('.').map((v) => KS[+v]) : []; return it; };
   GA.pack = (S) => ({ t: r2(S.t), l: r2(S.left), h: S.hearts, s: S.score, c: S.combo, sv: S.served, ms: S.missed, fs: S.feasts, ov: S.over, wy: S.why || '', cr: S.crew, dd: S.over ? S.chefs.map((c) => [c.id, c.did]) : 0, w: [S.bridge ? 1 : 0, S.turn, S.hatch ? 1 : 0, r2(S.grace || 0)],
-    st: S.st.flatMap((s, i) => (s.it || s.n || s.p || s.fire ? [[i, pi(s.it), s.n, r2(s.p), r2(s.fire)]] : [])), fl: S.floor.map((f) => [f.id, r2(f.x), r2(f.y), pi(f.it)]), fy: S.fly.map((f) => [f.id, r2(f.x0), r2(f.y0), r2(f.x1), r2(f.y1), r2(f.t), r2(f.T), pi(f.it)]),
-    o: S.orders.map((o) => [o.id, o.d, r2(o.left), r2(o.T)]), g: S.gulls.map((g) => [g.id, r2(g.x), r2(g.y), g.st]), b: S.big ? [r2(S.big.x), r2(S.big.y), S.big.in.map((k) => KS.indexOf(k)).join('.'), r2(S.big.q), S.big.by, S.big.home ? 1 : 0, r2(S.big.wait)] : 0,
+    st: S.st.flatMap((s, i) => (s.it || s.n || s.p || s.fire ? [[i, pi(s.it), s.n, dn(s.p), up(s.fire)]] : [])), fl: S.floor.map((f) => [f.id, r2(f.x), r2(f.y), pi(f.it)]), fy: S.fly.map((f) => [f.id, r2(f.x0), r2(f.y0), r2(f.x1), r2(f.y1), r2(f.t), r2(f.T), pi(f.it)]),
+    o: S.orders.map((o) => [o.id, o.d, r2(o.left), r2(o.T)]), g: S.gulls.map((g) => [g.id, r2(g.x), r2(g.y), g.st]), b: S.big ? [r2(S.big.x), r2(S.big.y), S.big.in.map((k) => KS.indexOf(k)).join('.'), dn(S.big.q), S.big.by, S.big.home ? 1 : 0, r2(S.big.wait)] : 0,
     p: S.chefs.map((c) => [c.id, c.char, c.side, r2(c.x), r2(c.y), r2(c.a), c.mv, pi(c.hold), c.big ? 1 : 0, c.work ? 1 : 0, c.tg || '', c.ep, c.ack, c.away ? 1 : 0]), e: S.ev.slice(-10).map((e) => [e.n, e.k, r2(e.x || 0), r2(e.y || 0), e.v === undefined ? 0 : e.v, e.c || 0]) });
   /** Puts a packed state into S. Chefs get tx, ty (where they are) so that the picture can glide there; `me` keeps its own steps. */
   GA.unpack = function (S, q, me) {
