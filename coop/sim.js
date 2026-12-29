@@ -291,20 +291,20 @@
   const r2 = (v) => Math.round(v * 100) / 100;
   const pi = (it) => (it ? [KS.indexOf(it.k), it.s || 0, r2(it.q || 0), it.f || 0, it.n || 0, it.in ? it.in.map((k) => KS.indexOf(k)).join('.') : ''] : 0);
   const ui = (a) => { if (!a) return null; const it = { k: KS[a[0]], s: a[1], q: a[2], f: a[3], n: a[4] }; if ('platepot'.includes(it.k)) it.in = a[5] ? a[5].split('.').map((v) => KS[+v]) : []; return it; };
-  GA.pack = (S) => ({ t: r2(S.t), l: r2(S.left), h: S.hearts, s: S.score, c: S.combo, sv: S.served, ms: S.missed, fs: S.feasts, ov: S.over, wy: S.why || '', cr: S.crew, w: [S.bridge ? 1 : 0, S.turn, S.hatch ? 1 : 0, r2(S.grace || 0)],
+  GA.pack = (S) => ({ t: r2(S.t), l: r2(S.left), h: S.hearts, s: S.score, c: S.combo, sv: S.served, ms: S.missed, fs: S.feasts, ov: S.over, wy: S.why || '', cr: S.crew, dd: S.over ? S.chefs.map((c) => [c.id, c.did]) : 0, w: [S.bridge ? 1 : 0, S.turn, S.hatch ? 1 : 0, r2(S.grace || 0)],
     st: S.st.flatMap((s, i) => (s.it || s.n || s.p || s.fire ? [[i, pi(s.it), s.n, r2(s.p), r2(s.fire)]] : [])), fl: S.floor.map((f) => [f.id, r2(f.x), r2(f.y), pi(f.it)]), fy: S.fly.map((f) => [f.id, r2(f.x0), r2(f.y0), r2(f.x1), r2(f.y1), r2(f.t), r2(f.T), pi(f.it)]),
     o: S.orders.map((o) => [o.id, o.d, r2(o.left), r2(o.T)]), g: S.gulls.map((g) => [g.id, r2(g.x), r2(g.y), g.st]), b: S.big ? [r2(S.big.x), r2(S.big.y), S.big.in.map((k) => KS.indexOf(k)).join('.'), r2(S.big.q), S.big.by, S.big.home ? 1 : 0, r2(S.big.wait)] : 0,
     p: S.chefs.map((c) => [c.id, c.char, c.side, r2(c.x), r2(c.y), r2(c.a), c.mv, pi(c.hold), c.big ? 1 : 0, c.work ? 1 : 0, c.tg || '', c.ep, c.ack, c.away ? 1 : 0]), e: S.ev.slice(-10).map((e) => [e.n, e.k, r2(e.x || 0), r2(e.y || 0), e.v === undefined ? 0 : e.v, e.c || 0]) });
   /** Puts a packed state into S. Chefs get tx, ty (where they are) so that the picture can glide there; `me` keeps its own steps. */
   GA.unpack = function (S, q, me) {
-    S.t = q.t; S.left = q.l; S.hearts = q.h; S.score = q.s; S.combo = q.c; S.served = q.sv; S.missed = q.ms; S.feasts = q.fs; S.over = q.ov; S.why = q.wy; S.crew = q.cr; S.bridge = !!q.w[0]; S.turn = q.w[1]; S.hatch = !!q.w[2]; S.grace = q.w[3];
+    S.t = q.t; S.left = q.l; S.hearts = q.h; S.score = q.s; S.combo = q.c; S.served = q.sv; S.missed = q.ms; S.feasts = q.fs; S.over = q.ov; S.why = q.wy; if (q.dd) S.did = Object.fromEntries(q.dd); S.crew = q.cr; S.bridge = !!q.w[0]; S.turn = q.w[1]; S.hatch = !!q.w[2]; S.grace = q.w[3];
     for (const s of S.st) { s.it = null; s.n = 0; s.p = 0; s.fire = 0; } for (const [i, it, n, p, f] of q.st) Object.assign(S.st[i], { it: ui(it), n, p, fire: f });
     S.floor = q.fl.map((f) => ({ id: f[0], x: f[1], y: f[2], it: ui(f[3]) })); S.fly = q.fy.map((f) => ({ id: f[0], x0: f[1], y0: f[2], x1: f[3], y1: f[4], t: f[5], T: f[6], it: ui(f[7]) }));
     S.orders = q.o.map((o) => ({ id: o[0], d: o[1], left: o[2], T: o[3] })); S.gulls = q.g.map((g) => ({ id: g[0], x: g[1], y: g[2], st: g[3] }));
     if (q.b) S.big = { x: q.b[0], y: q.b[1], in: q.b[2] ? q.b[2].split('.').map((v) => KS[+v]) : [], q: q.b[3], by: q.b[4], home: !!q.b[5], wait: q.b[6] };
     const old = new Map(S.chefs.map((c) => [c.id, c]));
     S.chefs = q.p.map((a) => {
-      const c = old.get(a[0]) || { id: a[0], x: a[3], y: a[4], a: a[5], mx: 0, my: 0, ep: 0, mv: 0 }, mine = a[0] === me;
+      const c = old.get(a[0]) || { id: a[0], x: a[3], y: a[4], a: a[5], mx: 0, my: 0, ep: 0, mv: 0, did: {} }, mine = a[0] === me;
       c.char = a[1]; c.side = a[2]; c.hold = ui(a[7]); c.big = !!a[8]; c.ack = a[12]; c.away = !!a[13]; c.tx = a[3]; c.ty = a[4];
       if (!mine) { c.ta = a[5]; c.mv = a[6]; c.work = !!a[9]; c.tg = a[10] || null; } else if (a[11] !== c.ep || c.big) { c.x = a[3]; c.y = a[4]; }
       if (mine || !old.has(a[0])) c.ep = a[11]; if (!mine && a[11] !== c.ep) { c.ep = a[11]; c.x = a[3]; c.y = a[4]; }

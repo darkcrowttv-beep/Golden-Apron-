@@ -1064,6 +1064,7 @@ window.addEventListener("load",function(){
     <nav id="lobbyMenu">
       <button class="lobbyBtn play" id="playBtn" type="button"><span data-i18n="play">PLAY</span><small id="playSub">New Game · $60 · empty kitchen</small></button>
       <button class="lobbyBtn" id="survivalBtn" type="button" style="background:linear-gradient(180deg,#177e70,#0d5c52);border-color:#f6c453;color:#fff8ea;min-height:64px"><span id="survivalBtnTitle">SUPERVIVENCIA</span><small id="survivalBtnSub" style="font-family:Nunito,sans-serif;font-size:12.5px;font-weight:900;letter-spacing:.05em;color:#ffe1a0">100 niveles · temporadas · ★ estrellas</small></button>
+      <button class="lobbyBtn" id="coopBtn" type="button" style="background:linear-gradient(180deg,#d9634a,#b5452f);border-color:#f6c453;color:#fff8ea;min-height:64px"><span id="coopBtnTitle">TEAM KITCHEN</span><small id="coopBtnSub" style="font-family:Nunito,sans-serif;font-size:12.5px;font-weight:900;letter-spacing:.02em">Online co-op · 2 to 8 chefs</small></button>
       <button class="lobbyBtn" id="howBtn" type="button" data-i18n="how" style="display:none">HOW TO PLAY</button>
             <button class="lobbyBtn" id="optionsBtn" type="button" data-i18n="options">OPTIONS</button>
       <button class="lobbyBtn" id="creditsBtn" type="button" data-i18n="credits">CREDITS</button>
@@ -18553,9 +18554,11 @@ function frame(now){
   requestAnimationFrame(frame);
   var _svRoot=document.getElementById("svRoot");
   var _svOpen=!!(_svRoot&&!_svRoot.classList.contains("hidden"));
-  if(_svOpen){lastT=now;return;} /* Supervivencia manda su mouse */
+  if(_svOpen||document.getElementById("gcRoot")){lastT=now;return;} /* Supervivencia manda su mouse; la cocina en equipo tambien */
   if(G.mode!=="playing")window.GA_LOCK.exit("story");
   window.GA_LOCK.sync("story",G.mode==="playing");
+/* what the online co-op mode (coop/) borrows from here: the same people, the same food, the same sounds */
+window.GA_KIT={makeHuman:makeHuman,makeLayerMesh:makeLayerMesh,makePattyMesh:makePattyMesh,audio:AudioSys,options:OPT,soft:SOFT_GL};
 /* probe/debug hooks (harmless, read-mostly) */
 window.__GA={G:G,BUILD:BUILD,burners:function(){return burners;},
   flipNeeded:flipNeeded,pattyBothDone:pattyBothDone,monchoFlipScene:monchoFlipScene,
@@ -27286,5 +27289,34 @@ window.GoldenApronSurvival={
 })();
 </script>
 
+<script>
+/* TEAM KITCHEN / COCINA EN EQUIPO: the online co-op mode lives in coop/ and is fetched only when somebody opens it. */
+(function(){
+  var btn=document.getElementById("coopBtn"),loading=null;
+  function es(){return window.__gaLang==="es";}
+  function label(){
+    document.getElementById("coopBtnTitle").textContent=es()?"COCINA EN EQUIPO":"TEAM KITCHEN";
+    document.getElementById("coopBtnSub").textContent=es()?"En línea · de 2 a 8 chefs":"Online co-op · 2 to 8 chefs";
+  }
+  function get(src){return new Promise(function(ok,no){var s=document.createElement("script");s.src=src;s.async=false;s.onload=ok;s.onerror=function(){s.remove();no(new Error(src));};document.head.appendChild(s);});}
+  function load(){
+    if(loading)return loading;
+    var css=document.createElement("link");css.rel="stylesheet";css.href="coop/coop.css";
+    var style=new Promise(function(ok){css.onload=css.onerror=ok;});document.head.appendChild(css);
+    loading=Promise.all([style].concat(["coop/levels.js","coop/sim.js","coop/bots.js","coop/net.js","coop/view.js","coop/ui.js"].map(get)))
+      .catch(function(e){loading=null;throw e;});
+    return loading;
+  }
+  function open(code){btn.disabled=true;load().then(function(){window.GACoop.open(code);},function(){document.getElementById("coopBtnSub").textContent=es()?"No cargó. Inténtalo otra vez.":"It did not load. Try again.";}).then(function(){btn.disabled=false;});}
+  btn.addEventListener("click",function(){open();});
+  window.addEventListener("ga-lang",label);label();
+  /* a friend's link: ?party=CODE */
+  var code=new URLSearchParams(location.search).get("party");
+  if(code&&/^[A-Za-z0-9]{3,10}$/.test(code)){
+    history.replaceState(null,"",location.pathname+location.search.replace(/([?&])party=[^&]*&?/,"$1").replace(/[?&]$/,"")+location.hash);
+    open(code.toUpperCase());
+  }
+})();
+</script>
 </body>
 </html>
