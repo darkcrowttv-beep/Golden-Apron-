@@ -26836,9 +26836,9 @@ function svAnimate3D(time,dt){
     p.mesh.rotation.y=p.baseRot+p.t*Math.PI*2;
     return true;
   });
-  if(SV.game&&(SV.game.plate.warm!=null||SV.game.plate.dip!=null||SV.game.plate.shake!=null||SV.game.plate.gold!=null)&&svGrp.plate)
+  if(SV.game&&(SV.game.plate.warm!=null||SV.game.plate.dip!=null||SV.game.plate.shake!=null||SV.game.plate.gold!=null)&&svGrp.plate){
     var _ib=svCurArena().stations.board;
-    emitters.push({x:_ib.x,y:1.35,z:_ib.z});
+    emitters.push({x:_ib.x,y:1.35,z:_ib.z});}
   svGrp.steam.forEach(function(puff,i){
     var s=puff.userData.steam;
     if(!emitters.length){puff.position.y=-5;return;}
