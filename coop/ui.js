@@ -3,7 +3,7 @@
 (function (GA) {
   'use strict';
   const es = () => (window.__gaLang || 'en') === 'es', L = (en, sp) => (es() ? sp : en), tr = (o) => (es() ? o.es : o.en), $ = (id) => document.getElementById(id);
-  const snd = (k, ...a) => { try { const A = window.GA_KIT.audio; if (A && A[k]) A[k](...a); } catch { /* silent */ } }, touch = () => matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+  const snd = (k, ...a) => { try { const A = window.GA_KIT.audio; if (A && A[k]) A[k](...a); } catch { /* silent */ } }, touch = () => matchMedia('(pointer:coarse)').matches;
   const store = (() => { try { return JSON.parse(localStorage.getItem('golden-apron-coop') || '{}'); } catch { return {}; } })(); store.best = store.best || {}; const keep = () => { try { localStorage.setItem('golden-apron-coop', JSON.stringify(store)); } catch { /* private window */ } };
   let root = null, N = null, room = null, S = null, V = null, B = null, me = null, stops = [], raf = 0, icons = {}, busy = false; const esc = (s) => String(s).replace(/[<>&"]/g, '');
   const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }; const page = (html) => { root.querySelectorAll('.gcPage').forEach((p) => p.remove()); const p = h(`<div class="gcPage"><div class="in">${html}</div></div>`); root.append(p); return p; };
@@ -48,7 +48,7 @@
     if (k === 'down') return lost(why('unreachable')); if (!N) return; seen.set(from, performance.now());
     if (!N.isHost) {
       if (k === 'bye' && from === N.host) return lost(L('The host closed the kitchen.', 'Quien abrió la cocina la cerró.')); if (k === 'full') return lost(why('full'));
-      if (k === 'l') { const old = room, key = old && JSON.stringify(old); room = d; if (key === JSON.stringify(d)) return; if (d.ph === 'lobby') { endPlay(); lobby(); } else if (!S || S.run !== d.run) begin(); else if (d.ph === 'end' && (!old || old.ph !== 'end')) ending(); }
+      if (k === 'l') { d = clean(d); if (!d) return; const old = room, key = old && JSON.stringify(old); room = d; if (key === JSON.stringify(d)) return; if (d.ph === 'lobby') { endPlay(); lobby(); } else if (!S || S.run !== d.run) begin(); else if (d.ph === 'end' && (!old || old.ph !== 'end')) ending(); }
       else if (k === 'w' && S && d.run === S.run && d.t2 >= (S.t2 || 0)) { S.t2 = d.t2; lastWorld = performance.now(); GA.unpack(S, d, N.me); S.pre = d.pre; me = S.chefs.find((c) => c.id === N.me) || null; if (me && todo.length) { todo = todo.filter((a) => a[0] > me.ack); const n = S.evN; for (const a of todo) if (canGuess(a)) { const x = me.x, y = me.y, an = me.a; me.a = a[5]; GA.act(S, me, a[1], a[2]); me.x = x; me.y = y; me.a = an; } S.ev = S.ev.filter((e) => !e.mine); S.evN = n; } hearEvents(); }
       else if (k === 'say') word(d.c, d.w); return;
     }
@@ -60,6 +60,7 @@
     else if (k === 'i' && S) { const c = S.chefs.find((x) => x.id === from); if (!c || d.run !== S.run || d.n <= (c.seq || 0)) return; c.seq = d.n; c.away = false; c.mx = num(d.mx, -1, 1); c.my = num(d.my, -1, 1); c.a = num(d.a, -9, 9); if (S.pre > 0) return; if (d.ep === c.ep && !c.big) { c.x = num(d.x, 0, S.room.w); c.y = num(d.y, 0, S.room.h); } c.mv = d.mv ? 1 : 0; c.work = !!d.wk; c.tg = okTg(d.tg);
       for (const a of Array.isArray(d.q) ? d.q.slice(0, 12) : []) if (a[0] > c.ack) { c.ack = a[0]; const an = c.a; c.a = num(a[5], -9, 9); GA.act(S, c, a[1] === 'w' ? 'w' : 'g', okTg(a[2])); if (!c.big) c.a = an; } }
   }
+  const clean = (d) => { const int = (v, a, b) => (Number.isInteger(v) && v >= a && v <= b ? v : a); if (!d || !Array.isArray(d.mem) || !['lobby', 'play', 'end'].includes(d.ph)) return null; return { ph: d.ph, li: int(d.li, 0, 2), run: int(d.run, 0, 1e6), mem: d.mem.slice(0, 8).map((m) => ({ id: int(m.id, 0, 1e9), char: int(m.char, 0, 7), side: int(m.side, -1, 2), ...(m.bot ? { bot: 1 } : {}) })) }; };
   const okTg = (t) => (typeof t === 'string' && (t === 'B' || /^f\d{1,7}$/.test(t) || (/^s\d{1,3}$/.test(t) && +t.slice(1) < S.st.length)) ? t : null);
   const gone = (id) => { const c = S.chefs.find((x) => x.id === id); if (!c) return; if (c.hold && c.hold.k !== 'pot') S.floor.push({ id: S.id++, x: c.x, y: c.y, it: c.hold, idle: 0 }); if (S.big) S.big.by = S.big.by.filter((x) => x !== id); S.chefs = S.chefs.filter((x) => x !== c); B = null; };
   function part(id) { room.mem = room.mem.filter((x) => x.id !== id); N.drop(id); seen.delete(id); if (S) gone(id); snd('error'); changed(); }

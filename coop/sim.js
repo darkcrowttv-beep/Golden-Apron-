@@ -297,10 +297,11 @@
     p: S.chefs.map((c) => [c.id, c.char, c.side, r2(c.x), r2(c.y), r2(c.a), c.mv, pi(c.hold), c.big ? 1 : 0, c.work ? 1 : 0, c.tg || '', c.ep, c.ack, c.away ? 1 : 0]), e: S.ev.slice(-10).map((e) => [e.n, e.k, r2(e.x || 0), r2(e.y || 0), e.v === undefined ? 0 : e.v, e.c || 0]) });
   /** Puts a packed state into S. Chefs get tx, ty (where they are) so that the picture can glide there; `me` keeps its own steps. */
   GA.unpack = function (S, q, me) {
-    S.t = q.t; S.left = q.l; S.hearts = q.h; S.score = q.s; S.combo = q.c; S.served = q.sv; S.missed = q.ms; S.feasts = q.fs; S.over = q.ov; S.why = q.wy; if (q.dd) S.did = Object.fromEntries(q.dd); S.crew = q.cr; S.bridge = !!q.w[0]; S.turn = q.w[1]; S.hatch = !!q.w[2]; S.grace = q.w[3];
+    /* numbers stay numbers, whatever a stranger's page sends: some of them are written into the page */
+    S.t = +q.t || 0; S.left = +q.l || 0; S.hearts = +q.h || 0; S.score = +q.s || 0; S.combo = +q.c || 0; S.served = +q.sv || 0; S.missed = +q.ms || 0; S.feasts = +q.fs || 0; S.over = q.ov === 'won' || q.ov === 'lost' ? q.ov : ''; S.why = q.wy; if (q.dd) S.did = Object.fromEntries(q.dd.map(([id, d]) => [+id, Object.fromEntries(Object.keys(d).map((k) => [k, +d[k] || 0]))])); S.crew = +q.cr || 0; S.bridge = !!q.w[0]; S.turn = q.w[1]; S.hatch = !!q.w[2]; S.grace = q.w[3];
     for (const s of S.st) { s.it = null; s.n = 0; s.p = 0; s.fire = 0; } for (const [i, it, n, p, f] of q.st) Object.assign(S.st[i], { it: ui(it), n, p, fire: f });
     S.floor = q.fl.map((f) => ({ id: f[0], x: f[1], y: f[2], it: ui(f[3]) })); S.fly = q.fy.map((f) => ({ id: f[0], x0: f[1], y0: f[2], x1: f[3], y1: f[4], t: f[5], T: f[6], it: ui(f[7]) }));
-    S.orders = q.o.map((o) => ({ id: o[0], d: o[1], left: o[2], T: o[3] })); S.gulls = q.g.map((g) => ({ id: g[0], x: g[1], y: g[2], st: g[3] }));
+    S.orders = q.o.filter((o) => Object.hasOwn(GA.DISHES, o[1])).map((o) => ({ id: +o[0], d: o[1], left: +o[2], T: +o[3] })); S.gulls = q.g.map((g) => ({ id: g[0], x: g[1], y: g[2], st: g[3] }));
     if (q.b) S.big = { x: q.b[0], y: q.b[1], in: q.b[2] ? q.b[2].split('.').map((v) => KS[+v]) : [], q: q.b[3], by: q.b[4], home: !!q.b[5], wait: q.b[6] };
     const old = new Map(S.chefs.map((c) => [c.id, c]));
     S.chefs = q.p.map((a) => {
