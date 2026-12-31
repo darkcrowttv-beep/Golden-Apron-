@@ -56,7 +56,7 @@
       line: { en: 'Fish on my deck, bread on yours, and only one bridge. Somebody has to hold that lever!', es: 'El pescado en mi cubierta, el pan en la tuya y un solo puente. ¡Alguien tiene que sostener la palanca!' },
       sides: [{ en: 'Fish deck', es: 'Cubierta del pescado' }, { en: 'Bread deck', es: 'Cubierta del pan' }],
       secs: 260, hearts: 5, par: [160, 240, 400, 540, 680, 800, 920], patience: 100, every: [30, 21, 16.5, 13.5, 11.5, 10, 9], menu: [['catch', 3], ['soup', 2], ['bigcatch', 2]], fire: true, gulls: true,
-      sky: 0xaee3f5, ground: 0x4fa3c7, floorA: '#d9b27c', floorB: '#cda46c', look: 'harbour',
+      sky: 0xcfe8dc, ground: 0x4fa3c7, floorA: '#d9b27c', floorB: '#cda46c', look: 'harbour',
       tips: [{ en: 'Food can fly over the water. Plates cannot.', es: 'La comida puede volar sobre el agua. Los platos no.' },
         { en: 'The bridge is down only while a friend holds a lever.', es: 'El puente baja solo mientras un amigo sostiene la palanca.' },
         { en: 'Gulls steal what lies around. Walk up to them!', es: 'Las gaviotas roban lo que dejas por ahí. ¡Acércate a ellas!' }],
